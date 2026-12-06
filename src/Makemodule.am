@@ -46,6 +46,8 @@ common_src = \
 # Regression test for CRON_TZ handling in cronnext.
 TESTS += src/test-cronnext-tz.sh
 EXTRA_DIST += src/test-cronnext-tz.sh
+TESTS += src/test-crontab-syntax.sh
+EXTRA_DIST += src/test-crontab-syntax.sh
 
 common_nodist += cron-paths.h
 nodist_src_crond_SOURCES = $(common_nodist)
