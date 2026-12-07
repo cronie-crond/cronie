@@ -93,6 +93,16 @@ jobs:
           make -C build install DESTDIR="${PWD}"/ROOT/
           find ROOT/ | sort | xargs ls -ld
 
+      - name: 'Check crontab syntax input'
+        if: matrix.cc == 'gcc-13'
+        run: |-
+          mkdir -p build-crontab-test/etc build-crontab-test/spool
+          cd build-crontab-test
+          # An empty deny file permits the runner without touching system cron state.
+          touch etc/cron.deny
+          SPOOL_DIR="$PWD/spool" ../configure --sysconfdir="$PWD/etc"
+          CRONIE_TEST_CRONTAB=1 make -j$(nproc) check
+
       - name: 'Distcheck'
         run: |-
           set -x
