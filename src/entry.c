@@ -670,6 +670,12 @@ get_range(bitstr_t * bits, int low, int high, const char *names[],
 				if (low_ > high_)
 					return (EOF);
 
+				/* the ends must lie inside the field, as for '-',
+				 * and not depend on the number picked below
+				 */
+				if (low_ < low || high_ > high)
+					return (EOF);
+
 				/* select random number in range <low_, high_>
 				 */
 				low_ = high_ = random() % (high_ - low_ + 1) + low_;
