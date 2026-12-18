@@ -7,9 +7,17 @@ SELinux.
 And why cronie? [http://www.urbandictionary.com/define.php?term=cronie]
 
 # Download
-Latest released version is 1.7.2.
+Latest released version is 1.8.0.
 
 User visible changes:
+
+Release 1.8.0
+
+- Multiple bugs fixed
+- crontab: Add -b command line flag to disable backing up old crontab
+- crond: Forward XDG_SESSION_CLASS to PAM for session classificatio
+- crond: Create the reboot lock file with mode 0600
+- crond: Re-check for sendmail on wake up instead of only at startup
 
 Release 1.7.2
 

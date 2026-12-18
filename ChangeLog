@@ -1,3 +1,414 @@
+2026-12-18  Tomas Mraz <tm@t8m.info>
+
+	* anacron: Add missing const to silence warning
+
+2026-12-07  1998LJ <wenjinjia4@gmail.com>
+
+	* test: cover file and stdin input to crontab -T
+
+	* Run the syntax checks with isolated cron paths in Linux CI. Verify
+      that valid piped input passes and invalid piped input produces a
+      parser error.
+
+	* Local validation: isolated make check (3 passed), default make check
+     (2 passed, 1 skipped), and make distcheck; the pipe case fails on the
+     parent of #247.
+
+	* AI assistance: ChatGPT drafted the regression test and CI setup and
+      ran the local checks.
+
+2026-12-11  trestoncuzzort <235123374+trestoncuzzort@users.noreply.github.com>
+
+	* entry: check the ends of a ~ range before picking
+
+	* get_range() checked a 'a~b' range only after picking the random
+	  number, so '50~70 * * * * cmd' was loaded when the pick was 50 to 59
+	  and refused as "bad minute" otherwise, and the size of 0~2147483647
+	  overflowed an int. Refuse a range whose ends lie outside the field
+	  before picking, as for a '-' range.
+
+2026-11-30  1998LJ <wenjinjia4@gmail.com>
+
+	* fix: support piped input for crontab syntax test
+
+2026-10-12  hanjinpeng <hanjinpeng@kylinos.cn>
+
+	* crond: re-check for sendmail instead of only at startup
+
+	* When crond starts and /usr/sbin/sendmail is not executable, it
+	  switches to logging job output to syslog for its whole lifetime. If an
+	  MTA is installed afterwards, MAILTO is silently ignored until crond is
+	  restarted, which is very confusing (the log shows CMDOUT lines instead
+	  of a mail being sent).
+
+	* Re-check the mailer on every wakeup, log when the mode changes, and use
+	  the configured MAILARG path instead of a hard-coded one. Explicit -s
+	  and -m keep their meaning.
+
+	* Fixes: #212
+
+2026-11-24  dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>
+
+	* Actions(deps): Bump actions/checkout from 4 to 7
+
+	* Bumps [actions/checkout](https://github.com/actions/checkout) from 4 to 7.
+	* - [Release notes](https://github.com/actions/checkout/releases)
+	* - [Changelog](https://github.com/actions/checkout/blob/main/CHANGELOG.md)
+	* - [Commits](https://github.com/actions/checkout/compare/v4...v7)
+
+	* ---
+	* updated-dependencies:
+	* - dependency-name: actions/checkout
+	*   dependency-version: '6'
+	*   dependency-type: direct:production
+	*   update-type: version-update:semver-major
+	* ...
+
+	* Signed-off-by: dependabot[bot] <support@github.com>
+
+2026-10-12  hanjinpeng <hanjinpeng@kylinos.cn>
+
+	* crontab: do not loop forever on EOF at the retry prompt
+
+	* When an edited crontab has a syntax error, 'crontab -e' asks
+	  'Do you want to retry the same edit? (Y/N)'. If stdin is at EOF
+	  (e.g. crontab -e run from a script, or Ctrl-D pressed), fgets()
+	  returns NULL and the loop 'continue's forever, printing the prompt
+	  in a tight loop and spinning the CPU:
+
+	    $ VISUAL='echo "* * * * *" >>' crontab -e </dev/null
+	    Do you want to retry the same edit? (Y/N) Do you want to ...
+
+	* Treat EOF as 'N': abandon the edit and leave it in the temp file.
+
+2026-10-12  hanjinpeng <hanjinpeng@kylinos.cn>
+
+	* crond: add missing newline in the -P usage line
+
+	* The help text for -P lacked a newline, so its continuation line was
+	  printed on the same line:
+
+	   -P         inherit PATH from environment instead of using default value
+                  of "/usr/bin:/bin"
+
+2026-10-18  Armaan Sandhu <armaan.sandhu0504@gmail.com>
+
+	* crontab: compare uid with euid when choosing the crontab owner
+
+	* replace_cmd() decides whether the new crontab is owned by root or by
+      the user with `getgid() == geteuid() && getgid() == getegid()`, which
+      compares the real gid with the effective uid. The intent is the "not
+      running setuid/setgid" check that tmp_path() does with
+      `getuid() == geteuid() && getgid() == getegid()`. Use the same check
+      here.
+
+2026-10-17  Armaan Sandhu <armaan.sandhu0504@gmail.com>
+
+	* crond: create the reboot lock file with mode 0600
+
+	* run_reboot_jobs() creates REBOOT_LOCK with `S_IRUSR & S_IWUSR`, which
+      is 0, so the lock file ends up with mode 0000. Use `S_IRUSR | S_IWUSR`
+      as intended.
+
+2026-10-12  hanjinpeng <hanjinpeng@kylinos.cn>
+
+	* entry: reject numbers that overflow an int
+
+	* get_number() cast the result of strtol() to int without any range
+	  check, so out-of-range values silently wrapped around. For example
+
+	    4294967296 * * * * cmd
+
+	  was accepted by 'crontab -T' and scheduled at minute 0, and a step
+	  such as */4294967297 became */1. Reject values that do not fit an int
+	  so they are reported as syntax errors.
+
+2026-11-04  Michael Orlitzky <michael@orlitzky.com>
+
+	* man/crontab.5: escape % in step value examples
+
+	* The crontab(5) NOTES explain how "*/35" may not work as expected, and
+	  give two examples using date/expr to achieve the desired behavior. The
+	  examples however do not quote "%", so if you copy them verbatim, they
+	  won't work: an unescaped % terminates the command.
+
+	* We now escape these as \\%, one backslash to quote the backslash for
+	  troff, and the other to quote the % for cron.
+
+2026-10-18  Sai Asish Y <say.apm35@gmail.com>
+
+	* cronnext: honor CRON_TZ
+
+	* Signed-off-by: Sai Asish Y <say.apm35@gmail.com>
+
+2026-10-15  1998LJ <wenjinjia4@gmail.com>
+
+	* fix(anacron): honor configured run hours without a valid timestamp (#248)
+
+2026-10-02  1998LJ <wenjinjia4@gmail.com>
+
+	* parser: reject range endpoints above field maximum
+
+2026-10-15  1998LJ <wenjinjia4@gmail.com>
+
+	* cronnext: honor stepped day fields
+
+	* cronnext treated any day field beginning with * as fully unrestricted,
+      so stepped forms such as */2 caused one day bitmap to be ignored.
+
+	* Mirror crond's existing day-of-month/day-of-week matching rule: when
+      either STAR flag is set, require both bitmaps to match; otherwise allow
+      either restricted day field to match.
+
+	* This preserves normal * behavior because its bitmap is full, while
+      correctly honoring stepped star forms such as */2 and */3.
+
+2026-09-30  1998LJ <wenjinjia4@gmail.com>
+
+	* parser: preserve only DOW wraparound ranges
+
+2026-09-30  1998LJ <wenjinjia4@gmail.com>
+
+	* parser: reject reversed cron ranges
+
+2026-09-30  1998LJ <wenjinjia4@gmail.com>
+
+	* anacron: match scheduling variables exactly
+
+2026-09-30  1998LJ <wenjinjia4@gmail.com>
+
+	* anacron: keep named period declaration with locals
+
+2026-09-30  1998LJ <wenjinjia4@gmail.com>
+
+	* anacron: match named periods exactly
+
+2026-09-28  Ravi Arnan <raviarnankeren@gmail.com>
+
+	* anacron: reject an unusable RANDOM_DELAY instead of crashing or looping
+
+	* RANDOM_DELAY was parsed with atoi() and then passed to unbiased_rand(), whose
+	  divisor RAND_MAX / (max + 1) is zero for any max at or above RAND_MAX. That made
+	  `anacron -T` die with SIGFPE, and a normal run stopped every job. A value that
+	  overflowed atoi() to a negative number made the retry loop endless, and a value
+	  that overflowed even strtol's range hung the same way.
+
+	* Parse the value with conv2int(), as the period and delay fields already are, so
+	  an out-of-range value is reported and the line is skipped, and make
+	  unbiased_rand() return early for a max of 0 and for any max at or above RAND_MAX
+	  instead of relying on the caller.
+
+	* Before / after, `anacron -T -S <spool> -t <tab>`:
+
+	*   RANDOM_DELAY=2147483647            SIGFPE (core dumped) -> runs
+	    RANDOM_DELAY=2147483648            hangs forever        -> number out of range
+	    RANDOM_DELAY=99999999999999999999  SIGFPE (core dumped) -> number out of range
+	    RANDOM_DELAY=0, 12, 30, 1440, 2147483646                -> unchanged, runs
+
+	* A job defined after the bad line still runs. With `-d -n -f` the stock build hung
+	  before reaching it, while the patched build reports the bad line, runs the job and
+	  ends with "Normal exit (1 job run)".
+
+2026-09-28  Ravi Arnan <raviarnankeren@gmail.com>
+
+	* cronnext: parse -t and -q as time_t, not int
+
+	* atoi() truncated both values to int, so on a 64-bit time_t every start or end
+	  time from 2038-01-19 on was wrong: cronnext either printed nothing and exited
+	  1, or silently answered for a different date (-t 4294967296 reported the
+	  Epoch). The + 59 rounding also overflowed int just below INT_MAX.
+
+	* Parse with strtoimax() into intmax_t, reject a malformed or unrepresentable
+	  value with a message and usage(), and keep the minute rounding in time_t
+	  arithmetic. A value in the last minute of intmax_t is rejected rather than
+	  rounded past the end of the type.
+
+	* Before / after with a '* * * * *' crontab:
+
+	*   -t 2147483589   exit 1                -> next: 2147483640
+	    -t 4102444800   exit 1                -> next: 4102444800
+	    -t 4294967296   next: 0 (the Epoch)   -> next: 4294967340
+	    -t foo          next: 0               -> invalid time, exit 1
+	    -t 12abc        next: 60              -> invalid time, exit 1
+
+	* Values below 2038 are unchanged (0 -> 0, 59 -> 60, 61 -> 120,
+	  2147483580 -> 2147483580).
+
+2026-09-30  1998LJ <wenjinjia4@gmail.com>
+
+	* crontab: initialize backup cleanup state
+
+2026-09-27  1998LJ <wenjinjia4@gmail.com>
+
+	* cronnext: advance by calendar day across DST
+
+2026-09-27  1998LJ <wenjinjia4@gmail.com>
+
+	* cronnext: escape command strings for YAML
+
+2026-09-25  RayanR000 <rane.ra@northeastern.edu>
+
+	* anacron.8: -T reports errors on standard error
+
+	* anacron -T prints syntax errors to stderr (through complain() in
+	  log.c), not stdout as the manual said.
+
+	* Fixes #224
+
+2026-09-25  RayanR000 <rane.ra@northeastern.edu>
+
+	* entry: set DOM_STAR and DOW_STAR for @daily, @midnight and @hourly
+
+	* @daily and @midnight are documented as "0 0 * * *" and @hourly as
+	  "0 * * * *", but unlike those literal forms they did not set
+	  DOM_STAR/DOW_STAR, so cronnext -c showed different flags for the same
+	  schedule. The other nicknames already set their star flags (#52).
+
+	* Fixes #229
+
+2026-09-25  niukanen1 <57656076+niukanen1@users.noreply.github.com>
+
+	* anacron: range-check START_HOURS_RANGE hours
+
+	* START_HOURS_RANGE values were only checked for the digits-digits
+	  shape and start <= end, so out-of-range hours like 30-40 (and
+	  values overflowing int, e.g. 2147483648-0) passed anacron -T
+	  while no job could ever run in such a window.
+
+	* Use conv2int() for overflow-safe parsing and reject hours outside
+	  0-24, like PREFERRED_HOUR already does.
+
+2026-09-25  1998LJ <wenjinjia4@gmail.com>
+
+	* cronnext: reset DST state when skipping months
+
+2026-09-03  panzhe0328 <panzhe@kylinos.cn>
+
+	* pw_dup: Fix compilation with LOGIN_CAP
+
+	* Add the missing declaration of csize so that pw_dup()
+	  compiles on systems with LOGIN_CAP enabled.
+
+2026-08-19  Patrick Gray <hi@pgray.dev>
+
+	* Fix double emails in anacron manual pages
+
+	* Also remove outdated information.
+
+2025-11-27  Ondřej Pohořelský <opohorel@redhat.com>
+
+	* Forward XDG_SESSION_CLASS to PAM for session classification
+
+	* Allow users to set the XDG_SESSION_CLASS environment variable in their
+	  crontab to control the systemd session class for cron jobs. When set,
+	  this value is forwarded to the PAM environment so that pam_systemd can
+	  use it for session classification (e.g., "background-light").
+
+	* This enables cron jobs to run in lighter-weight sessions that consume
+	  fewer system resources.
+
+2025-11-23  Hexagon <hexagon@56k.guru>
+
+	* doc: fix invalid step syntax example in crontab(5)
+
+2025-07-30  Ondřej Pohořelský <opohorel@redhat.com>
+
+	* crontab: Fix backup failure when ~/.cache directory missing
+
+	* Create ~/.cache parent directory before creating ~/.cache/crontab backup
+	  directory to prevent "mkdir: No such file or directory" errors when users
+	  edit crontabs and their cache directory doesn't exist.
+
+2025-06-20  Maks Maltsev <malt1640@ya.ru>
+
+	* fix incorrect logging
+
+	* `errno` in `log_it` call actually belonged to `fcntl` and always equaled `EBADF` ("bad file descriptor" since NULL was passed to `fcntl` as the 1st argument). The bug was introduced here: https://github.com/cronie-crond/cronie/commit/0c43f4b4b8e39f32e3c6eeaed944f5cd3ee0508f
+
+2025-05-07  Ondřej Pohořelský <opohorel@redhat.com>
+
+	* get_range() move parsing code before separator check
+
+	* In the previous commit the parsing fix was added after a separator check
+	  by accident, making it not execute properly. This commit moves it into the
+	  right place.
+
+2025-03-11  Ondřej Pohořelský <opohorel@redhat.com>
+
+	* get_range() fix range parsing for Sunday as 0 or 7
+
+	* In fc8b0e5, we changed how the ranges are parsed. This created a
+	  regression for parsing Sunday at the end of the range. This commit adds
+	  the logic to correctly handle Sunday as the end of the range.
+
+2025-02-11  streaksu <streaksu@mailbox.org>
+
+	* miscelaneous portability fixes
+
+	* When porting cronie to operating systems not based on Linux or BSD, these
+	  snippets become problematic. This commit replaces these with
+	  POSIX-compliant, more easily portable options.
+
+	* Signed-off-by: streaksu <streaksu@mailbox.org>
+
+2024-12-11  packit-public-repos-bot <125959684+packit-public-repos-bot@users.noreply.github.com>
+
+	* Fix configuration for Packit 1.0.0
+
+	* This commit fixes the configuration for the forthcoming Packit 1.0.0.
+	  See [our blog post](https://packit.dev/posts/packit_1_0_0_action_required) for more details.
+	    - Job type `build` has been changed to `copr_build`.
+	    - Job type `production_build` has been changed to `upstream_koji_build`.
+	    - Key `upstream_project_name` has been changed to `upstream_package_name`.
+	    - Key `synced_files` has been changed to `files_to_sync`.
+
+	* Please review and merge me before January 2025 otherwise packit-service jobs will fail because of an invalid configuration.
+
+2024-11-18  Tomas Mraz <tmraz@fedoraproject.org>
+
+	* load_entry(): Make error_func prototype complete
+
+	* Fixes #193
+
+2024-07-26  ileGITimo <github@martins.cc>
+
+	* add -b command line flag to disable backing up old crontab
+
+2024-07-11  Tomas Mraz <tmraz@fedoraproject.org>
+
+	* Avoid keeping the return value of getenv for prolonged time
+
+	* Fixes #185
+
+2024-06-26  Jan Staněk <jstanek@redhat.com>
+
+	* Do not leak file descriptors in backup_crontab
+	  Originally, if anything went wrong during the backup,
+	  the early return caused the crontab_file and possibly backup_file
+	  pointers to leak.
+
+	* Issue found by static scanner.
+
+2024-05-31  Tomas Mraz <tmraz@fedoraproject.org>
+
+	* Ignore triggerin in codespell CI
+
+2024-03-11  Rahul Sundaram <sundaram@fedoraproject.org>
+
+	* Update Systemd security settings
+
+2024-04-08  Tomas Mraz <tmraz@fedoraproject.org>
+
+	* ChangeLog: Fix typo
+
+2024-04-08  Tomas Mraz <tmraz@fedoraproject.org>
+
+	* readme.md: Fixup version
+
+2024-04-08  Tomas Mraz <tmraz@fedoraproject.org>
+
+	* Release version 1.7.2
+
 2024-04-08  Tomas Mraz <tmraz@fedoraproject.org>
 
 	* man/crontab.5: Fix escapes in formatting
