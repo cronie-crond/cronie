@@ -108,7 +108,7 @@ static void
 xputenv(const char *s)
 {
     char *name = NULL, *val = NULL;
-    char *eq_ptr;
+    const char *eq_ptr;
     size_t eq_index;
 
     if (s == NULL) {
