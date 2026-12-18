@@ -343,7 +343,7 @@
 
 2025-02-11  streaksu <streaksu@mailbox.org>
 
-	* miscelaneous portability fixes
+	* miscellaneous portability fixes
 
 	* When porting cronie to operating systems not based on Linux or BSD, these
 	  snippets become problematic. This commit replaces these with
