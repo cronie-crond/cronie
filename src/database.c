@@ -135,8 +135,12 @@ check_orphans(cron_db *db) {
 				prev_orphan->next = next;
 			}
 
+			/* A reload may have loaded this crontab since it became
+			 * an orphan. Look for it in db, so that it is not
+			 * linked a second time.
+			 */
 			process_crontab(o->uname, o->fname, o->tabname,
-				db, NULL);
+				db, db);
 
 			/* process_crontab could have added a new orphan */
 			if (prev_orphan == NULL && orphans != next) {
