@@ -630,15 +630,15 @@ static void find_jobs(int vtime, cron_db * db, int doWild, int doNonWild, long v
  */
 static void set_time(int initialize) {
 	struct tm tm;
-	static int isdst;
+	long gmtoff;
 
 	StartTime = time(NULL);
 
-	/* We adjust the time to GMT so we can catch DST changes. */
+	/* We adjust the time to GMT so we can catch DST and timezone changes. */
 	tm = *localtime(&StartTime);
-	if (initialize || tm.tm_isdst != isdst) {
-		isdst = tm.tm_isdst;
-		GMToff = get_gmtoff(&StartTime, &tm);
+	gmtoff = get_gmtoff(&StartTime, &tm);
+	if (initialize || gmtoff != GMToff) {
+		GMToff = gmtoff;
 		Debug(DSCH, ("[%ld] GMToff=%ld\n", (long) getpid(), (long) GMToff));
 	}
 	clockTime = (int)((StartTime + GMToff) / (time_t) SECONDS_PER_MINUTE);
