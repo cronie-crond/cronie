@@ -61,7 +61,7 @@ enum timejump { negative, small, medium, large };
 
 static void usage(void) ATTRIBUTE_NORETURN,
 run_reboot_jobs(cron_db *),
-find_jobs(int, cron_db *, int, int, long),
+find_jobs(int, cron_db *, int, int, long, int),
 set_time(int),
 cron_sleep(int, cron_db *),
 sigchld_handler(int),
@@ -227,6 +227,7 @@ int main(int argc, char *argv[]) {
 	char *cs;
 	pid_t pid = getpid();
 	long oldGMToff;
+	time_t latestMinute;
 	struct timeval tv;
 	struct timezone tz;
 	char buf[256];
@@ -364,6 +365,7 @@ int main(int argc, char *argv[]) {
 	run_reboot_jobs(&database);
 	timeRunning = virtualTime = clockTime;
 	oldGMToff = GMToff;
+	latestMinute = StartTime / SECONDS_PER_MINUTE;
 
 	/*
 	 * Too many clocks, not enough time (Al. Einstein)
@@ -374,9 +376,10 @@ int main(int argc, char *argv[]) {
 	 * At the top of the loop, all jobs for 'virtualTime' have run.
 	 * timeRunning: is the time we last awakened.
 	 * clockTime: is the time when set_time was last called.
+	 * latestMinute: is the latest time seen, not adjusted for timezone.
 	 */
 	while (!got_sigintterm) {
-		int timeDiff;
+		int timeDiff, newMinute;
 		enum timejump wakeupKind;
 
 		/* ... wait for the time (in minutes) to change ... */
@@ -387,6 +390,11 @@ int main(int argc, char *argv[]) {
 		if (got_sigintterm)
 			break;
 		timeRunning = clockTime;
+
+		/* false while time is replayed after the clock was set back */
+		newMinute = StartTime / SECONDS_PER_MINUTE > latestMinute;
+		if (newMinute)
+			latestMinute = StartTime / SECONDS_PER_MINUTE;
 
 		/*
 		 * Calculate how the current time differs from our virtual
@@ -412,7 +420,7 @@ int main(int argc, char *argv[]) {
 		if (timeDiff == 1) {
 			virtualTime = timeRunning;
 			oldGMToff = GMToff;
-			find_jobs(virtualTime, &database, TRUE, TRUE, oldGMToff);
+			find_jobs(virtualTime, &database, TRUE, TRUE, oldGMToff, 0);
 		}
 		else {
 			if (timeDiff > (3 * MINUTE_COUNT) || timeDiff < -(3 * MINUTE_COUNT))
@@ -440,7 +448,7 @@ int main(int argc, char *argv[]) {
 					if (virtualTime >= timeRunning)
 						/* always run also the other timezone jobs in the last step */
 						oldGMToff = GMToff;
-					find_jobs(virtualTime, &database, TRUE, TRUE, oldGMToff);
+					find_jobs(virtualTime, &database, TRUE, TRUE, oldGMToff, 0);
 				} while (virtualTime < timeRunning);
 				break;
 
@@ -459,7 +467,7 @@ int main(int argc, char *argv[]) {
 				Debug(DSCH, ("[%ld], DST begins %d minutes to go\n",
 						(long) pid, timeDiff));
 				/* run wildcard jobs for current minute */
-				find_jobs(timeRunning, &database, TRUE, FALSE, GMToff);
+				find_jobs(timeRunning, &database, TRUE, FALSE, GMToff, 0);
 
 				/* run fixed-time jobs for each minute missed */
 				do {
@@ -469,7 +477,7 @@ int main(int argc, char *argv[]) {
 					if (virtualTime >= timeRunning) 
 						/* always run also the other timezone jobs in the last step */
 						oldGMToff = GMToff;
-					find_jobs(virtualTime, &database, FALSE, TRUE, oldGMToff);
+					find_jobs(virtualTime, &database, FALSE, TRUE, oldGMToff, 0);
 					set_time(FALSE);
 				} while (virtualTime < timeRunning && clockTime == timeRunning);
 				break;
@@ -485,7 +493,13 @@ int main(int argc, char *argv[]) {
 				 */
 				Debug(DSCH, ("[%ld], DST ends %d minutes to go\n",
 						(long) pid, timeDiff));
-				find_jobs(timeRunning, &database, TRUE, FALSE, GMToff);
+				/*
+				 * CRON_TZ jobs follow their own clock, so run them
+				 * too if only the local clock went back, and this
+				 * minute of time itself has not been seen yet.
+				 */
+				find_jobs(timeRunning, &database, TRUE, FALSE, GMToff,
+						newMinute);
 				break;
 			default:
 				/*
@@ -495,7 +509,8 @@ int main(int argc, char *argv[]) {
 				Debug(DSCH, ("[%ld], clock jumped\n", (long) pid));
 				virtualTime = timeRunning;
 				oldGMToff = GMToff;
-				find_jobs(timeRunning, &database, TRUE, TRUE, GMToff);
+				latestMinute = StartTime / SECONDS_PER_MINUTE;
+				find_jobs(timeRunning, &database, TRUE, TRUE, GMToff, 0);
 			}
 		}
 
@@ -548,7 +563,27 @@ static void run_reboot_jobs(cron_db * db) {
 	(void) job_runqueue();
 }
 
-static void find_jobs(int vtime, cron_db * db, int doWild, int doNonWild, long vGMToff) {
+/*
+ * Does the clock of the current TZ show the time of day of "when" a second
+ * time, up to 3 hours before or after it?
+ */
+static int repeated_time(time_t when) {
+	struct tm tm = *localtime(&when);
+	int shift;
+
+	for (shift = -3 * 3600; shift <= 3 * 3600; shift += 1800) {
+		time_t other = when + shift;
+		struct tm *tm2 = localtime(&other);
+
+		if (shift != 0 && tm2->tm_hour == tm.tm_hour
+				&& tm2->tm_min == tm.tm_min)
+			return 1;
+	}
+	return 0;
+}
+
+static void find_jobs(int vtime, cron_db * db, int doWild, int doNonWild,
+		long vGMToff, int doZoned) {
 	char *orig_tz, *job_tz;
 	struct tm *tm;
 	int minute, hour, dom, month, dow;
@@ -612,7 +647,10 @@ static void find_jobs(int vtime, cron_db * db, int doWild, int doNonWild, long v
 
 				if ((doNonWild &&
 						!(e->flags & (MIN_STAR | HR_STAR))) ||
-					(doWild && (e->flags & (MIN_STAR | HR_STAR))))
+					(doWild && (e->flags & (MIN_STAR | HR_STAR))) ||
+					/* TZ is still the CRON_TZ one set by maketime() */
+					(doZoned && job_tz != NULL && *job_tz != '\0' &&
+						!repeated_time(virtualGMTSecond)))
 					job_add(e, u);	/*will add job, if it isn't in queue already for NOW. */
 			}
 		}
