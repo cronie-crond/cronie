@@ -446,6 +446,16 @@ static time_t parse_time_arg(const char *opt, const char *arg) {
 	return (time_t) val;
 }
 
+static void free_db(cron_db *db) {
+	user *u, *next_user;
+
+	for (u = db->head; u != NULL; u = next_user) {
+		next_user = u->next;
+		free_user(u);
+	}
+	db->head = db->tail = NULL;
+}
+
 /*
  * main
  */
@@ -540,10 +550,11 @@ int main(int argn, char *argv[]) {
 	next = cronnext(db, start, end, include, exclude, command, flags);
 
 	/* print time */
-	if (next == -1)
+	if (next == -1) {
+		free_db(&db);
 		return EXIT_FAILURE;
-	else
-		printf("next: %ld\n", (long) next);
+	}
+	printf("next: %ld\n", (long) next);
 
 	/* print next jobs */
 	if (printjobs) {
@@ -551,6 +562,7 @@ int main(int argn, char *argv[]) {
 		cronnext(db, next, next, include, exclude, command, (flags & SYSTEM) | ENTRIES);
 	}
 
+	free_db(&db);
 	return EXIT_SUCCESS;
 }
 
